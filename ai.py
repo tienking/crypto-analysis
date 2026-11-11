@@ -9,7 +9,7 @@ async def ai_chat(system_prompt: str, conversation: list[dict]) -> tuple[str, st
     s = await get_ai_settings()
     provider = s.get("provider", "deepseek")
     if provider == "gemini":
-        reply = await gemini_chat(system_prompt, conversation, s.get("gemini_model", "gemini-2.5-flash"))
+        reply = await gemini_chat(system_prompt, conversation, s.get("gemini_model", "gemini-3.6-flash"))
     else:
         provider = "deepseek"
         reply = await deepseek_chat(system_prompt, conversation, s.get("deepseek_model", "deepseek-flash"))

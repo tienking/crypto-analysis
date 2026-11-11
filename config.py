@@ -26,7 +26,7 @@ DEEPSEEK_BASE_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")  # seed default
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")  # seed default
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")  # seed default
 
 AI_PROVIDER = os.getenv("AI_PROVIDER", "deepseek")      # seed default: deepseek | gemini
 

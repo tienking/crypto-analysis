@@ -271,7 +271,7 @@ async def admin_get_ai(_: str = Depends(verify_admin)):
 async def admin_set_ai(data: AISettingsUpdate, _: str = Depends(verify_admin)):
     provider = data.provider if data.provider in ("deepseek", "gemini") else "deepseek"
     await set_ai_settings({"provider": provider, "deepseek_model": data.deepseek_model.strip() or "deepseek-flash",
-                           "gemini_model": data.gemini_model.strip() or "gemini-2.5-flash"})
+                           "gemini_model": data.gemini_model.strip() or "gemini-3.6-flash"})
     return {"ok": True}
 
 

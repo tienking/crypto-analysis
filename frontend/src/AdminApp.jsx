@@ -420,7 +420,7 @@ function Dashboard({ token, onLogout }) {
                 <div>
                   <label style={{ fontSize: 12, color: "var(--text-muted)", display: "block", marginBottom: 5 }}>Model Gemini</label>
                   <input value={ai.gemini_model} onChange={e => setAi({ ...ai, gemini_model: e.target.value })}
-                    placeholder="gemini-2.5-flash" style={{ ...inp, fontFamily: "var(--font-mono)" }} />
+                    placeholder="gemini-3.6-flash" style={{ ...inp, fontFamily: "var(--font-mono)" }} />
                 </div>
               </div>
             </div>
