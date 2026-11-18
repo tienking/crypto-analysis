@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { adminLogin, adminGetCoins, adminSaveCoins, adminGetAi, adminSaveAi, adminChangePassword,
-  adminGetWeights, adminLockWeights, adminRollbackWeights, adminBacktestState, adminBacktestRun } from "./lib/api";
+  adminGetWeights, adminLockWeights, adminRollbackWeights, adminBacktestState, adminBacktestRun, adminBacktestSchedule } from "./lib/api";
 import RunsChart from "./components/RunsChart";
 
 const SITE_URL = "/projects/crypto-analysis/";
@@ -177,8 +177,10 @@ function WeightsAdmin({ token, flash }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState(null); // systemd state of the backtest unit
+  const [sched, setSched] = useState(null); // Sunday timer: { enabled: bool | null, next }
   const load = () => adminGetWeights(token).then(setD).catch(e => setErr(e.message));
-  const loadJob = () => adminBacktestState(token).then(r => setJob(r.state)).catch(() => setJob("unavailable"));
+  const loadJob = () => adminBacktestState(token).then(r => { setJob(r.state); setSched(r.schedule || null); })
+    .catch(() => { setJob("unavailable"); setSched(null); });
   useEffect(() => { load(); loadJob(); }, [token]);
   // While a run is going: check every 20 s, and reload the results when it ends.
   useEffect(() => {
@@ -194,6 +196,15 @@ function WeightsAdmin({ token, flash }) {
     if (!window.confirm("Chạy backtest ngay bây giờ? Lần chạy mất khoảng 15–60 phút, chạy nền với mức ưu tiên thấp.")) return;
     setBusy(true);
     try { await adminBacktestRun(token); setJob("running"); flash("✓ Đã bắt đầu chạy backtest"); setTimeout(load, 3000); }
+    catch (e) { flash(e.message); loadJob(); }
+    setBusy(false);
+  };
+
+  const toggleSchedule = async () => {
+    const on = !sched?.enabled;
+    if (!on && !window.confirm("Tắt lịch tự chạy backtest sáng Chủ nhật? Trọng số sẽ không tự cập nhật nữa; vẫn chạy tay được bằng \"Chạy backtest ngay\". Lần đang chạy (nếu có) vẫn chạy tiếp.")) return;
+    setBusy(true);
+    try { const r = await adminBacktestSchedule(token, on); setSched(r.schedule); flash(on ? "✓ Đã bật lịch chạy hằng tuần" : "✓ Đã tắt lịch chạy hằng tuần"); }
     catch (e) { flash(e.message); loadJob(); }
     setBusy(false);
   };
@@ -220,6 +231,8 @@ function WeightsAdmin({ token, flash }) {
               : `Phái sinh và thanh lý chưa được backtest (Bybit lỗi, kho OI Binance cần đủ ${MIN_OI_DAYS} ngày)`}
             {` · kho OI Binance: ${d.oi_days} ngày`}
             {lastRun ? ` · lần chạy gần nhất ${fmtDate(lastRun.started_at)} (${STATUS[lastRun.status] || lastRun.status})` : " · chưa chạy lần nào"}
+            {sched?.enabled === true ? (sched.next ? ` · lần tự chạy tới ${fmtDate(sched.next)}` : " · lịch hằng tuần đang bật")
+              : sched?.enabled === false ? " · lịch hằng tuần đang TẮT" : ""}
           </span>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -227,6 +240,15 @@ function WeightsAdmin({ token, flash }) {
             title={job === "unavailable" ? "Máy chủ này không chạy được backtest (không có systemd)" : "Chạy backtest ngay, không chờ sáng Chủ nhật"}
             style={{ ...btn, opacity: job === "running" || job === "unavailable" ? 0.5 : 1, cursor: job === "running" || job === "unavailable" ? "default" : "pointer" }}>
             {job === "running" ? "Đang chạy backtest…" : "Chạy backtest ngay"}
+          </button>
+          <button disabled={busy || sched?.enabled == null} onClick={toggleSchedule} role="switch" aria-checked={!!sched?.enabled}
+            title={sched?.enabled == null ? "Máy chủ này không có lịch backtest (systemd timer)" : "Bật/tắt lần tự chạy backtest mỗi sáng Chủ nhật 07:15"}
+            style={{ ...btn, display: "inline-flex", alignItems: "center", gap: 8, opacity: sched?.enabled == null ? 0.5 : 1, cursor: sched?.enabled == null ? "default" : "pointer" }}>
+            <span aria-hidden="true" style={{ width: 28, height: 16, borderRadius: 8, position: "relative", flexShrink: 0, transition: "background .15s",
+              background: sched?.enabled ? "var(--accent)" : "var(--border)" }}>
+              <span style={{ position: "absolute", top: 2, left: sched?.enabled ? 14 : 2, width: 12, height: 12, borderRadius: "50%", background: "#fff", transition: "left .15s" }} />
+            </span>
+            Tự chạy hằng tuần
           </button>
           <button disabled={busy} onClick={() => act(() => adminLockWeights(token, !d.locked), d.locked ? "✓ Đã mở khoá" : "✓ Đã khoá")} style={btn}>
             {d.locked ? "Mở khoá" : "Khoá trọng số"}

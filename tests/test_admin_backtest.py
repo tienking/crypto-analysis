@@ -16,10 +16,13 @@ URL = "/api/crypto-analysis/admin/backtest"
 
 @pytest.fixture
 def fake(monkeypatch):
-    calls, state = [], {"is-active": (3, "inactive"), "start": (0, "")}
+    calls, state = [], {"is-active": (3, "inactive"), "start": (0, ""), "is-enabled": (0, "enabled"),
+                        "show": (0, "@1795306500"), "enable": (0, ""), "disable": (0, "")}
 
     async def systemctl(*args):
         calls.append(args)
+        if args[0] in ("enable", "disable"):  # what systemd would now report
+            state["is-enabled"] = (0 if args[0] == "enable" else 1, args[0] + "d")
         return state[args[0]]
     monkeypatch.setattr(api, "_systemctl", systemctl)
     app = FastAPI()
@@ -46,7 +49,7 @@ def test_starts_the_systemd_unit_without_blocking(fake):
 def test_state_maps_systemd(fake, out, state):
     c, _, st = fake
     st["is-active"] = (0 if out == "activating" else 3, out)
-    assert c.get(URL).json() == {"state": state}
+    assert c.get(URL).json()["state"] == state
 
 
 def test_refuses_a_second_run(fake):
@@ -59,7 +62,8 @@ def test_refuses_a_second_run(fake):
 def test_without_systemd_it_says_so(fake):
     c, _, st = fake
     st["is-active"] = (-1, "No such file or directory")
-    assert c.get(URL).json() == {"state": "unavailable"}
+    st["is-enabled"] = (-1, "No such file or directory")
+    assert c.get(URL).json() == {"state": "unavailable", "schedule": {"enabled": None, "next": None}}
     assert c.post(URL + "/run").status_code == 503
 
 
@@ -67,4 +71,42 @@ def test_a_failed_start_is_reported(fake):
     c, _, st = fake
     st["start"] = (1, "Access denied")
     r = c.post(URL + "/run")
+    assert r.status_code == 503 and "Access denied" in r.json()["detail"]
+
+
+def test_state_includes_the_schedule(fake):
+    c, _, _ = fake
+    assert c.get(URL).json()["schedule"] == {"enabled": True, "next": "2026-11-22T00:15:00Z"}
+
+
+def test_turns_the_weekly_run_off_and_on(fake):
+    c, calls, _ = fake
+    r = c.put(URL + "/schedule", json={"enabled": False})
+    assert r.status_code == 200 and r.json() == {"schedule": {"enabled": False, "next": None}}
+    assert ("disable", "--now", api.REWEIGHT_TIMER) in calls
+    r = c.put(URL + "/schedule", json={"enabled": True})
+    assert r.json()["schedule"]["enabled"] is True
+    assert ("enable", "--now", api.REWEIGHT_TIMER) in calls
+    # Only the timer is touched: a running backtest is never stopped.
+    assert not any(a[0] in ("stop", "kill") or api.REWEIGHT_UNIT in a for a in calls if a[0] != "is-active")
+
+
+def test_schedule_needs_an_admin_token(fake):
+    c, calls, _ = fake
+    assert TestClient(c.app).put(URL + "/schedule", json={"enabled": False}).status_code in (401, 403)
+    assert calls == []
+
+
+def test_schedule_without_a_timer(fake):
+    c, calls, st = fake
+    st["is-enabled"] = (1, "Failed to get unit file state: No such file")
+    assert c.get(URL).json()["schedule"] == {"enabled": None, "next": None}
+    assert c.put(URL + "/schedule", json={"enabled": False}).status_code == 503
+    assert not any(a[0] == "disable" for a in calls)
+
+
+def test_a_failed_schedule_change_is_reported(fake):
+    c, _, st = fake
+    st["disable"] = (1, "Access denied")
+    r = c.put(URL + "/schedule", json={"enabled": False})
     assert r.status_code == 503 and "Access denied" in r.json()["detail"]

@@ -121,7 +121,16 @@ export async function adminLockWeights(token, locked) {
 export async function adminBacktestState(token) {
   const res = await fetch(`${BASE}/admin/backtest`, { headers: authH(token) });
   if (!res.ok) throw new Error("Không đọc được trạng thái backtest");
-  return res.json(); // { state: "running" | "idle" | "failed" | "unavailable" }
+  return res.json(); // { state: "running" | "idle" | "failed" | "unavailable", schedule: { enabled: bool | null, next: ISO | null } }
+}
+
+export async function adminBacktestSchedule(token, enabled) {
+  const res = await fetch(`${BASE}/admin/backtest/schedule`, { method: "PUT", headers: authH(token), body: JSON.stringify({ enabled }) });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    throw new Error(d.detail || "Không đổi được lịch backtest");
+  }
+  return res.json(); // { schedule }
 }
 
 export async function adminBacktestRun(token) {

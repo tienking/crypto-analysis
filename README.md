@@ -152,7 +152,10 @@ The analysis UI and the Admin page are in Vietnamese.
    propose but apply nothing), **Roll back** (re-activate the previous set of a group) and
    **Chạy backtest ngay** (start the weekly run now: `systemctl start --no-block` on the same
    unit as the timer, so it runs at low priority, survives closing the browser and never runs
-   twice; the page checks the unit every 20 s and reloads the results when it ends);
+   twice; the page checks the unit every 20 s and reloads the results when it ends), and the
+   **Tự chạy hằng tuần** switch (turns the Sunday timer on or off with `systemctl enable|disable
+   --now`, so the choice survives reboots; a run already going is not stopped and "Chạy backtest
+   ngay" still works; the card shows the next automatic run or that the schedule is off);
    plus the **bottom-signal rates** in use and the last measurement (applied or why kept).
 
 ### Backtest pipeline
@@ -306,7 +309,8 @@ crypto-analysis/
 | GET | `/api/crypto-analysis/admin/weights` | Active + past weight sets per group, last 10 runs, `history` (chart points of the last 104 completed runs), lock state, days of OI archived, `bottoms` (active rate table + last measurement) |
 | PUT | `/api/crypto-analysis/admin/weights/lock` | `{locked}` |
 | POST | `/api/crypto-analysis/admin/weights/rollback` | `{group: short | long}` → re-activate the previous set (400 if none) |
-| GET | `/api/crypto-analysis/admin/backtest` | `{state}`: `running`, `idle`, `failed` (last run failed) or `unavailable` (no systemd) |
+| GET | `/api/crypto-analysis/admin/backtest` | `{state, schedule}`: state `running`, `idle`, `failed` (last run failed) or `unavailable` (no systemd); schedule `{enabled, next}` of the Sunday timer (`enabled` null when there is no timer) |
+| PUT | `/api/crypto-analysis/admin/backtest/schedule` | `{enabled}` → `systemctl enable\|disable --now crypto-analysis-reweight.timer`, returns `{schedule}` (503 without the timer or if systemctl fails) |
 | POST | `/api/crypto-analysis/admin/backtest/run` | Start `crypto-analysis-reweight.service` now (409 if running, 503 without systemd or if the start fails) |
 
 `timeframe` ∈ `5m | 15m | 30m | 1h | 4h | 12h | 1d`; the symbol is normalised to `{BASE}USDT`.
@@ -378,7 +382,7 @@ cp deploy/crypto-analysis-collect.service deploy/crypto-analysis-collect.timer \
 systemctl daemon-reload
 systemctl enable --now crypto-analysis-collect.timer crypto-analysis-reweight.timer
 systemctl start crypto-analysis-collect.service      # first archive now (~1-2 min)
-systemctl list-timers 'crypto-analysis-*'            # next runs
+systemctl list-timers 'crypto-analysis-*'            # next runs (Admin's "Tự chạy hằng tuần" switch enables/disables the reweight timer)
 journalctl -u crypto-analysis-collect -u crypto-analysis-reweight -n 50   # logs
 journalctl -u crypto-analysis-reweight -f                                # follow a running backtest
 ```

@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 from typing import List, Dict, Literal, Optional
 import asyncio
 import time
+from datetime import datetime, timezone
 from database import (get_coins, set_coins, get_admin, set_admin_password,
                       get_ai_settings, set_ai_settings, get_active_weights, get_bottom_rates, get_weights_admin,
                       set_weights_locked, rollback_weights, score_col)
@@ -325,6 +326,7 @@ async def scores(symbol: str, range: Literal["6h", "24h", "7d", "30d", "90d"] = 
 # Starts the same systemd unit as the Sunday timer (low priority, survives the browser closing,
 # one run at a time). Fixed arguments only: nothing from the request reaches the command.
 REWEIGHT_UNIT = "crypto-analysis-reweight.service"
+REWEIGHT_TIMER = "crypto-analysis-reweight.timer"
 
 async def _systemctl(*args: str) -> tuple[int, str]:
     try:
@@ -343,9 +345,40 @@ async def backtest_state() -> str:
     return {"activating": "running", "active": "running", "reloading": "running",
             "failed": "failed"}.get(out, "idle")
 
+async def timer_schedule() -> dict:
+    """Whether the Sunday timer is on, and its next run (ISO UTC, "Z") while it is.
+
+    `enabled` is None when systemd cannot tell (no systemd here, timer not installed)."""
+    rc, out = await _systemctl("is-enabled", REWEIGHT_TIMER)
+    if rc == -1 or out not in ("enabled", "disabled"):
+        return {"enabled": None, "next": None}
+    nxt = None
+    if out == "enabled":
+        # "@<unix seconds>" with --timestamp=unix (systemd >= 247); empty when nothing is due.
+        rc, ts = await _systemctl("show", REWEIGHT_TIMER, "-p", "NextElapseUSecRealtime",
+                                  "--value", "--timestamp=unix")
+        if rc == 0 and ts.startswith("@") and ts[1:].isdigit():
+            nxt = datetime.fromtimestamp(int(ts[1:]), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"enabled": out == "enabled", "next": nxt}
+
 @router.get("/api/crypto-analysis/admin/backtest")
 async def admin_backtest_state(_: str = Depends(verify_admin)):
-    return {"state": await backtest_state()}
+    return {"state": await backtest_state(), "schedule": await timer_schedule()}
+
+class ScheduleIn(BaseModel):
+    enabled: bool
+
+@router.put("/api/crypto-analysis/admin/backtest/schedule")
+async def admin_backtest_schedule(body: ScheduleIn, _: str = Depends(verify_admin)):
+    """Turn the Sunday run on or off. Only the timer changes: a run already going keeps
+    running, and "Chạy backtest ngay" works either way. The choice survives reboots
+    (systemd enable/disable)."""
+    if (await timer_schedule())["enabled"] is None:
+        raise HTTPException(503, "Máy chủ này không có lịch backtest (systemd timer)")
+    rc, out = await _systemctl("enable" if body.enabled else "disable", "--now", REWEIGHT_TIMER)
+    if rc != 0:
+        raise HTTPException(503, f"Không đổi được lịch backtest: {out[:200]}")
+    return {"schedule": await timer_schedule()}
 
 @router.post("/api/crypto-analysis/admin/backtest/run")
 async def admin_backtest_run(_: str = Depends(verify_admin)):
