@@ -1,7 +1,7 @@
 """Gemini (Google) chat client."""
 from google import genai
 from google.genai import types
-from config import GEMINI_API_KEY
+from config import GEMINI_API_KEY, GEMINI_HTTP_OPTIONS
 
 _client = None
 
@@ -10,7 +10,7 @@ def _get_client():
     if _client is None:
         if not GEMINI_API_KEY:
             raise RuntimeError("GEMINI_API_KEY is not set")
-        _client = genai.Client(api_key=GEMINI_API_KEY)
+        _client = genai.Client(api_key=GEMINI_API_KEY, http_options=GEMINI_HTTP_OPTIONS)
     return _client
 
 

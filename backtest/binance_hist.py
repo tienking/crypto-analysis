@@ -1,6 +1,7 @@
 """Synchronous Binance history downloads for the scripts (paginated, throttled, retried)."""
 from __future__ import annotations
 
+import os
 import time
 
 import httpx
@@ -19,7 +20,9 @@ PAUSE = 0.25  # seconds between requests: /futures/data allows 1000 requests per
 class Http:
     def __init__(self, pause: float = PAUSE):
         self.pause = pause
-        self.c = httpx.Client(timeout=30, headers={"User-Agent": "crypto-analysis-backtest/1.0"})
+        # Also used for Bybit (bybit_hist). EXCHANGE_PROXY: see main.py (Oracle Dubai tunnel).
+        self.c = httpx.Client(timeout=30, headers={"User-Agent": "crypto-analysis-backtest/1.0"},
+                              proxy=os.getenv("EXCHANGE_PROXY") or None)
 
     def get(self, url: str, params: dict):
         last = None

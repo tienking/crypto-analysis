@@ -15,7 +15,10 @@ from score_history import recorder_loop
 async def lifespan(app: FastAPI):
     await seed_defaults()
     # One shared HTTP client for Binance market data (public endpoints, no key).
-    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "crypto-analysis/1.0"}) as http:
+    # EXCHANGE_PROXY (e.g. socks5://127.0.0.1:1080): exchange calls leave through the Oracle Dubai
+    # tunnel, because Binance/Bybit block the US server's IP. Unset = direct.
+    async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "crypto-analysis/1.0"},
+                                 proxy=os.getenv("EXCHANGE_PROXY") or None) as http:
         app.state.binance = BinanceClient(http)
         task = None
         if os.getenv("SCORE_RECORDER", "1") != "0":     # one uvicorn worker: one recorder

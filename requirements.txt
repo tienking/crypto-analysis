@@ -8,3 +8,4 @@ bcrypt==5.0.0
 python-jose==3.5.0
 google-genai==1.75.0
 numpy==2.2.1
+socksio==1.0.0

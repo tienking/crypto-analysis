@@ -214,7 +214,7 @@ USDⓈ-M futures; funding, open interest (change + history) and futures candles 
 liquidation map from `fapi.binance.com`, plus 4h, 1d and 1w candles for the bottom signals
 (up to 10 requests per analysis, 15 s cache). Missing
 optional data (higher timeframe, BTC, funding, OI) only marks that criterion "no data". ⚠️ Binance blocks
-US IPs (HTTP 451): the server must run outside the US.
+US IPs (HTTP 451) and Bybit too (403): on a US server set `EXCHANGE_PROXY` (see Deployment).
 
 ---
 
@@ -369,6 +369,23 @@ Check Binance is reachable from the VPS (HTTP 451 means a blocked region):
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" "https://data-api.binance.vision/api/v3/ping"   # expect 200
 ```
+
+**Exchange tunnel (the VPS is in the US since 2026-11-28).** Binance and Bybit refuse US IPs, so
+`EXCHANGE_PROXY=socks5://127.0.0.1:1080` in `.env` sends every exchange call (web app, collect,
+reweight; Binance and Bybit) through an SSH SOCKS tunnel to a free Oracle Cloud VM in Dubai
+(`84.12.171.102`). The tunnel is the systemd unit `crypto-tunnel` on the VPS:
+
+```ini
+ExecStart=/usr/bin/ssh -N -D 127.0.0.1:1080 -i /root/.ssh/oracle_tunnel -o BatchMode=yes   -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 tunnel@84.12.171.102
+Restart=always
+```
+
+On the Oracle VM the `tunnel` account has no shell, and its key only works from the VPS IP and only
+opens `api.binance.com`, `fapi.binance.com`, `data-api.binance.vision` and `api.bybit.com` on 443
+(`restrict,port-forwarding,from=...,permitopen=...` in `authorized_keys`). A new exchange host
+must be added there too. Check: `curl --socks5-hostname 127.0.0.1:1080
+https://fapi.binance.com/fapi/v1/ping` → 200. Gemini goes through the Cloudflare Worker relay
+instead (`GEMINI_BASE_URL` / `GEMINI_RELAY_TOKEN`, Google refuses the VPS IP).
 
 Add the blocks from `deploy/nginx-snippet.conf` to the tienmai Nginx server block (unchanged).
 
