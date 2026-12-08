@@ -373,10 +373,10 @@ curl -s -o /dev/null -w "%{http_code}\n" "https://data-api.binance.vision/api/v3
 **Exchange tunnel (the VPS is in the US since 2026-11-28).** Binance and Bybit refuse US IPs, so
 `EXCHANGE_PROXY=socks5://127.0.0.1:1080` in `.env` sends every exchange call (web app, collect,
 reweight; Binance and Bybit) through an SSH SOCKS tunnel to a free Oracle Cloud VM in Dubai
-(`84.12.171.102`). The tunnel is the systemd unit `crypto-tunnel` on the VPS:
+(`84.12.137.221`). The tunnel is the systemd unit `crypto-tunnel` on the VPS:
 
 ```ini
-ExecStart=/usr/bin/ssh -N -D 127.0.0.1:1080 -i /root/.ssh/oracle_tunnel -o BatchMode=yes   -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 tunnel@84.12.171.102
+ExecStart=/usr/bin/ssh -N -D 127.0.0.1:1080 -i /root/.ssh/oracle_tunnel -o BatchMode=yes   -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 tunnel@84.12.137.221
 Restart=always
 ```
 
