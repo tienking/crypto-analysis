@@ -374,12 +374,23 @@ curl -s -o /dev/null -w "%{http_code}\n" "https://data-api.binance.vision/api/v3
 **Exchange tunnel (the VPS is in the US since 2026-11-28).** Binance and Bybit refuse US IPs, so
 `EXCHANGE_PROXY=socks5://127.0.0.1:1080` in `.env` sends every exchange call (web app, collect,
 reweight; Binance and Bybit) through an SSH SOCKS tunnel to a free Oracle Cloud VM in Dubai
-(`84.12.137.221`). The tunnel is the systemd unit `crypto-tunnel` on the VPS:
+(`84.12.137.221`). The tunnel is the systemd unit `crypto-tunnel` on the VPS. It runs as the
+system user `crypto-tunnel` (no shell, home `/var/lib/crypto-tunnel`, which holds the key and the
+pinned host key), not root:
 
 ```ini
-ExecStart=/usr/bin/ssh -N -D 127.0.0.1:1080 -i /root/.ssh/oracle_tunnel -o BatchMode=yes   -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 tunnel@84.12.137.221
+User=crypto-tunnel
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/crypto-tunnel
+ExecStart=/usr/bin/ssh -N -D 127.0.0.1:1080 -i /var/lib/crypto-tunnel/.ssh/oracle_tunnel -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes tunnel@84.12.137.221
 Restart=always
 ```
+
+If the Oracle IP or host key changes, put the new line in
+`/var/lib/crypto-tunnel/.ssh/known_hosts` (`ssh-keyscan -t ed25519 <ip>`, after checking it on
+the VM) and change the IP in the unit.
 
 On the Oracle VM the `tunnel` account has no shell, and its key only works from the VPS IP and only
 opens `api.binance.com`, `fapi.binance.com`, `data-api.binance.vision` and `api.bybit.com` on 443
