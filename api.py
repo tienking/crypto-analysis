@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel, Field
 from typing import List, Dict, Literal, Optional
 import asyncio
+import json
 import os
 import time
 from datetime import datetime, timezone
@@ -366,11 +367,16 @@ async def timer_schedule() -> dict:
         return {"enabled": None, "next": None}
     nxt = None
     if out == "enabled":
-        # "@<unix seconds>" with --timestamp=unix (systemd >= 247); empty when nothing is due.
-        rc, ts = await _systemctl("show", REWEIGHT_TIMER, "-p", "NextElapseUSecRealtime",
-                                  "--value", "--timestamp=unix")
-        if rc == 0 and ts.startswith("@") and ts[1:].isdigit():
-            nxt = datetime.fromtimestamp(int(ts[1:]), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        # list-timers JSON gives "next" in µs since the epoch (0/null when nothing is due). Not
+        # `systemctl show ... --timestamp=unix`: systemd 255 ignores that flag there and prints
+        # a localized date ("Sun 2026-12-13 00:15:00 UTC"), so the next run was never shown.
+        rc, js = await _systemctl("list-timers", REWEIGHT_TIMER, "--all", "--output=json", "--no-pager")
+        try:
+            us = next((t.get("next") for t in json.loads(js) if t.get("unit") == REWEIGHT_TIMER), None)
+        except (ValueError, TypeError, AttributeError):
+            us = None
+        if rc == 0 and isinstance(us, int) and us > 0:
+            nxt = datetime.fromtimestamp(us // 1_000_000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"enabled": out == "enabled", "next": nxt}
 
 @router.get("/api/crypto-analysis/admin/backtest")

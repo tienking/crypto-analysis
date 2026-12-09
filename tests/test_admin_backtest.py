@@ -17,7 +17,11 @@ URL = "/api/crypto-analysis/admin/backtest"
 @pytest.fixture
 def fake(monkeypatch):
     calls, state = [], {"is-active": (3, "inactive"), "start": (0, ""), "is-enabled": (0, "enabled"),
-                        "show": (0, "@1795306500"), "enable": (0, ""), "disable": (0, "")}
+                        # real systemd 255 output (next/left/last in µs since the epoch)
+                        "list-timers": (0, '[{"next":1795306500000000,"left":1795306500000000,'
+                                           '"last":1794702307000000,"passed":0,'
+                                           '"unit":"crypto-analysis-reweight.timer",'
+                                           '"activates":"crypto-analysis-reweight.service"}]'), "enable": (0, ""), "disable": (0, "")}
 
     async def systemctl(*args):
         calls.append(args)
@@ -122,3 +126,12 @@ def test_state_changes_go_through_sudo_when_not_root():
     assert api._systemctl_cmd(("is-active", api.REWEIGHT_UNIT), euid=999) == \
         ["systemctl", "is-active", api.REWEIGHT_UNIT]
     assert api._systemctl_cmd(("start", "--no-block", api.REWEIGHT_UNIT), euid=0)[0] == "systemctl"
+
+
+def test_no_next_run_when_systemd_lists_none(fake):
+    # Enabled but nothing due (list-timers prints []), or output that is not JSON at all:
+    # the schedule still answers, without a next run.
+    c, _, st = fake
+    for out in ("[]", "Sun 2026-12-13 00:15:00 UTC", '[{"unit":"crypto-analysis-reweight.timer","next":0}]'):
+        st["list-timers"] = (0, out)
+        assert c.get(URL).json()["schedule"] == {"enabled": True, "next": None}
