@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel, Field
 from typing import List, Dict, Literal, Optional
 import asyncio
+import os
 import time
 from datetime import datetime, timezone
 from database import (get_coins, set_coins, get_admin, set_admin_password,
@@ -328,9 +329,20 @@ async def scores(symbol: str, range: Literal["6h", "24h", "7d", "30d", "90d"] = 
 REWEIGHT_UNIT = "crypto-analysis-reweight.service"
 REWEIGHT_TIMER = "crypto-analysis-reweight.timer"
 
+# Verbs that change systemd state. The service runs as its own user, so these go through
+# `sudo -n`, which /etc/sudoers.d/crypto-analysis allows for these exact commands only.
+# Reading the state (is-active, is-enabled, show) needs no privilege.
+_PRIVILEGED = {"start", "enable", "disable"}
+
+def _systemctl_cmd(args: tuple[str, ...], euid: int | None = None) -> list[str]:
+    if euid is None:
+        euid = os.geteuid() if hasattr(os, "geteuid") else 0
+    cmd = ["systemctl", *args]
+    return ["sudo", "-n", *cmd] if args and args[0] in _PRIVILEGED and euid != 0 else cmd
+
 async def _systemctl(*args: str) -> tuple[int, str]:
     try:
-        p = await asyncio.create_subprocess_exec("systemctl", *args, stdout=asyncio.subprocess.PIPE,
+        p = await asyncio.create_subprocess_exec(*_systemctl_cmd(args), stdout=asyncio.subprocess.PIPE,
                                                  stderr=asyncio.subprocess.PIPE)
         out, err = await asyncio.wait_for(p.communicate(), 15)
         return p.returncode, (out or err).decode(errors="replace").strip()

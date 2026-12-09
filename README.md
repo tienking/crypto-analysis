@@ -270,6 +270,7 @@ crypto-analysis/
 │   ├── crypto-analysis.service  # systemd unit (port 8003)
 │   ├── crypto-analysis-collect.service / .timer   # daily archive job
 │   ├── crypto-analysis-reweight.service / .timer  # weekly backtest + weights
+│   ├── sudoers-crypto-analysis  # lets the app user run only the 3 backtest systemctl commands
 │   └── nginx-snippet.conf
 └── frontend/
     ├── index.html
@@ -310,7 +311,7 @@ crypto-analysis/
 | PUT | `/api/crypto-analysis/admin/weights/lock` | `{locked}` |
 | POST | `/api/crypto-analysis/admin/weights/rollback` | `{group: short | long}` → re-activate the previous set (400 if none) |
 | GET | `/api/crypto-analysis/admin/backtest` | `{state, schedule}`: state `running`, `idle`, `failed` (last run failed) or `unavailable` (no systemd); schedule `{enabled, next}` of the Sunday timer (`enabled` null when there is no timer) |
-| PUT | `/api/crypto-analysis/admin/backtest/schedule` | `{enabled}` → `systemctl enable\|disable --now crypto-analysis-reweight.timer`, returns `{schedule}` (503 without the timer or if systemctl fails) |
+| PUT | `/api/crypto-analysis/admin/backtest/schedule` | `{enabled}` → `sudo -n systemctl enable\|disable --now crypto-analysis-reweight.timer`, returns `{schedule}` (503 without the timer or if systemctl fails) |
 | POST | `/api/crypto-analysis/admin/backtest/run` | Start `crypto-analysis-reweight.service` now (409 if running, 503 without systemd or if the start fails) |
 
 `timeframe` ∈ `5m | 15m | 30m | 1h | 4h | 12h | 1d`; the symbol is normalised to `{BASE}USDT`.
@@ -388,6 +389,15 @@ https://fapi.binance.com/fapi/v1/ping` → 200. Gemini goes through the Cloudfla
 instead (`GEMINI_BASE_URL` / `GEMINI_RELAY_TOKEN`, Google refuses the VPS IP).
 
 Add the blocks from `deploy/nginx-snippet.conf` to the tienmai Nginx server block (unchanged).
+
+**Service user**: the web app and both backtest units run as the system user `crypto-analysis`, not root (they read only their `.env` and write no files). Admin's backtest buttons need three exact `systemctl` commands as root; `api.py` runs them through `sudo -n`, allowed by `deploy/sudoers-crypto-analysis` and nothing else. One-time setup:
+
+```bash
+useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin crypto-analysis
+chown root:crypto-analysis .env && chmod 640 .env
+visudo -cf deploy/sudoers-crypto-analysis && install -m 440 deploy/sudoers-crypto-analysis /etc/sudoers.d/crypto-analysis
+cp deploy/crypto-analysis.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now crypto-analysis
+```
 
 **Backtest timers** (one-time install; the units run from the repo directory, so later pulls
 update the code they run):

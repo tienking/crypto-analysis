@@ -110,3 +110,15 @@ def test_a_failed_schedule_change_is_reported(fake):
     st["disable"] = (1, "Access denied")
     r = c.put(URL + "/schedule", json={"enabled": False})
     assert r.status_code == 503 and "Access denied" in r.json()["detail"]
+
+
+def test_state_changes_go_through_sudo_when_not_root():
+    # The service runs as its own user: start/enable/disable need sudo (exact commands
+    # allowed in /etc/sudoers.d/crypto-analysis); reads stay plain systemctl.
+    assert api._systemctl_cmd(("start", "--no-block", api.REWEIGHT_UNIT), euid=999) == \
+        ["sudo", "-n", "systemctl", "start", "--no-block", api.REWEIGHT_UNIT]
+    assert api._systemctl_cmd(("enable", "--now", api.REWEIGHT_TIMER), euid=999)[:3] == \
+        ["sudo", "-n", "systemctl"]
+    assert api._systemctl_cmd(("is-active", api.REWEIGHT_UNIT), euid=999) == \
+        ["systemctl", "is-active", api.REWEIGHT_UNIT]
+    assert api._systemctl_cmd(("start", "--no-block", api.REWEIGHT_UNIT), euid=0)[0] == "systemctl"

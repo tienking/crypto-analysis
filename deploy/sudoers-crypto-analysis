@@ -1,0 +1,6 @@
+# /etc/sudoers.d/crypto-analysis (install: visudo -cf this file && install -m 440 it there).
+# The web app runs as user crypto-analysis; Admin's backtest buttons need exactly these three
+# commands (api.py _systemctl). sudo matches the arguments exactly, so nothing else is allowed.
+crypto-analysis ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block crypto-analysis-reweight.service
+crypto-analysis ALL=(root) NOPASSWD: /usr/bin/systemctl enable --now crypto-analysis-reweight.timer
+crypto-analysis ALL=(root) NOPASSWD: /usr/bin/systemctl disable --now crypto-analysis-reweight.timer

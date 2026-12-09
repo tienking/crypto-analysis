@@ -3,6 +3,18 @@ Description=Crypto Analysis FastAPI App
 After=network.target
 
 [Service]
+# Runs as its own system user, not root: code and venv stay root-owned (read-only for
+# the app), .env is root:crypto-analysis 640, it writes no files.
+User=crypto-analysis
+Group=crypto-analysis
+# No NoNewPrivileges: Admin's backtest buttons call `sudo -n systemctl` (exact commands in
+# /etc/sudoers.d/crypto-analysis); everything else is locked down below.
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
 Type=simple
 WorkingDirectory=/root/projects/crypto-analysis
 EnvironmentFile=/root/projects/crypto-analysis/.env
