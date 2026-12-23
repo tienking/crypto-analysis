@@ -253,3 +253,40 @@ def test_chat_without_analysis_or_with_a_bad_coin(client, monkeypatch):
     assert c.post("/api/crypto-analysis/chat", json={"message": "hi", "analysis": {"symbol": "NOPE"}}).status_code == 200
     assert "ANALYSIS ON SCREEN" not in systems[0]
     assert "could not be loaded" in systems[1]
+
+
+_VI = set("ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ")
+
+
+def _texts(d: dict) -> list[str]:
+    out = [d["verdict"]["title"], d["verdict"]["note"], *d["warnings"]]
+    for c in d["criteria"]:
+        out += [c["name"], c["rule"], c["detail"]]
+    for k in ("short", "mid"):
+        if d["bottoms"].get(k):
+            out += [d["bottoms"][k]["name"], *(x["name"] for x in d["bottoms"][k]["signs"])]
+    if d["bottoms"].get("cycle"):
+        out += [t for x in d["bottoms"]["cycle"]["conditions"] for t in (x["name"], x["detail"])]
+    return out
+
+
+@pytest.mark.parametrize("tf", ["5m", "4h"])
+def test_english_texts_have_no_vietnamese(client, tf):
+    c = client(0.004)
+    en = c.post(URL, json={"symbol": "SOL", "timeframe": tf, "lang": "en"}).json()
+    vi = c.post(URL, json={"symbol": "SOL", "timeframe": tf}).json()
+    assert en["score"] == vi["score"]                       # language never changes the numbers
+    bad = [t for t in _texts(en) if _VI & set(t.lower())]
+    assert not bad, bad
+    assert any(_VI & set(t.lower()) for t in _texts(vi))    # default stays Vietnamese
+
+
+def test_english_errors(client):
+    r = client().post(URL, json={"symbol": "NOPE", "lang": "en"})
+    assert r.status_code == 404 and "not found" in r.json()["detail"]
+
+
+def test_config_labels_follow_lang(client):
+    c = client()
+    assert c.get(URL + "/config?lang=en").json()["criteria"]["trend"] == "EMA trend"
+    assert c.get(URL + "/config").json()["criteria"]["trend"] == "Xu hướng EMA"

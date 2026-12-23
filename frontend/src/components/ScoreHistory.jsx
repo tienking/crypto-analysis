@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchScores } from "../lib/api";
+import { localeOf, useLang, useT } from "../lib/i18n";
 
 // Score of the coin on screen over time, one line per timeframe, recorded every minute on the
 // server for the Admin chart pairs. Legend buttons hide/show lines; the timeframe on screen is
@@ -16,7 +17,7 @@ const SERIES = [
   { tf: "12h", name: "12H", color: "#008300" },
   { tf: "1d", name: "1D", color: "#9085e9" },
 ];
-const RANGES = [["6h", "6 giờ"], ["24h", "24 giờ"], ["7d", "7 ngày"], ["30d", "30 ngày"], ["90d", "90 ngày"]];
+const RANGES = [["6h", "6 giờ", "6 hours"], ["24h", "24 giờ", "24 hours"], ["7d", "7 ngày", "7 days"], ["30d", "30 ngày", "30 days"], ["90d", "90 ngày", "90 days"]];
 const TICKS = [100, 50, 0, -50, -100];
 const REFRESH_MS = 60000;
 const pad2 = n => String(n).padStart(2, "0");
@@ -24,12 +25,13 @@ const fmtTick = (ms, rng) => {
   const d = new Date(ms);
   return rng === "6h" || rng === "24h" ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : `${d.getDate()}/${d.getMonth() + 1}`;
 };
-const fmtFull = ms => new Date(ms).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const fmtFull = (ms, lang) => new Date(ms).toLocaleString(localeOf(lang), { dateStyle: "short", timeStyle: "short" });
 const fmtScore = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(0);
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
 export default function ScoreHistory({ symbol, tf }) {
+  const lang = useLang(), tr = useT();
   const wrap = useRef(null);   // chart area (pointer position)
   const box = useRef(null);    // whole card (width, also before any data)
   const [width, setWidth] = useState(600);
@@ -41,12 +43,12 @@ export default function ScoreHistory({ symbol, tf }) {
 
   useEffect(() => {
     let alive = true;
-    const get = () => fetchScores(symbol, rng).then(d => { if (alive) { setData(d); setErr(""); } })
+    const get = () => fetchScores(symbol, rng, lang).then(d => { if (alive) { setData(d); setErr(""); } })
       .catch(e => alive && setErr(e.message));
     get();
     const t = setInterval(get, REFRESH_MS);
     return () => { alive = false; clearInterval(t); };
-  }, [symbol, rng]);
+  }, [symbol, rng, lang]);
 
   useEffect(() => {
     const el = box.current;
@@ -96,23 +98,23 @@ export default function ScoreHistory({ symbol, tf }) {
   });
 
   return (
-    <section ref={box} aria-label="Lịch sử điểm" style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 14, padding: 16, display: "grid", gap: 12, minWidth: 0, position: "relative" }}>
+    <section ref={box} aria-label={tr("Lịch sử điểm", "Score history")} style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 14, padding: 16, display: "grid", gap: 12, minWidth: 0, position: "relative" }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
         <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-muted)", fontWeight: 600 }}>
-          Lịch sử điểm · {symbol}
+          {tr("Lịch sử điểm", "Score history")} · {symbol}
         </div>
         {/* Narrow: one row of 5 equal columns instead of wrapping */}
-        <div role="group" aria-label="Khoảng thời gian" style={{ display: narrow ? "grid" : "flex", gridTemplateColumns: `repeat(${RANGES.length}, minmax(0, 1fr))`, width: narrow ? "100%" : undefined, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 9, padding: 2 }}>
-          {RANGES.map(([k, txt]) => <button key={k} type="button" aria-pressed={rng === k} onClick={() => pickRange(k)} style={{ ...seg(rng === k), padding: narrow ? "5px 0" : "5px 10px", fontSize: narrow ? 11 : 12 }}>{txt}</button>)}
+        <div role="group" aria-label={tr("Khoảng thời gian", "Time range")} style={{ display: narrow ? "grid" : "flex", gridTemplateColumns: `repeat(${RANGES.length}, minmax(0, 1fr))`, width: narrow ? "100%" : undefined, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 9, padding: 2 }}>
+          {RANGES.map(([k, vi, en]) => <button key={k} type="button" aria-pressed={rng === k} onClick={() => pickRange(k)} style={{ ...seg(rng === k), padding: narrow ? "5px 0" : "5px 10px", fontSize: narrow ? 11 : 12 }}>{tr(vi, en)}</button>)}
         </div>
       </div>
 
-      <div role="group" aria-label="Khung hiển thị" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      <div role="group" aria-label={tr("Khung hiển thị", "Shown timeframes")} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {SERIES.map(s => {
           const on = !hidden.includes(s.tf);
           return (
             <button key={s.tf} type="button" aria-pressed={on} onClick={() => toggle(s.tf)}
-              title={on ? `Ẩn khung ${s.name}` : `Hiện khung ${s.name}`}
+              title={on ? tr(`Ẩn khung ${s.name}`, `Hide ${s.name}`) : tr(`Hiện khung ${s.name}`, `Show ${s.name}`)}
               style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px", borderRadius: 16, cursor: "pointer",
                 fontSize: 12, fontFamily: "var(--font-mono)", fontWeight: s.tf === tf ? 800 : 600,
                 border: `1px solid ${s.tf === tf ? "var(--border-hover)" : "var(--border)"}`, background: "transparent",
@@ -127,12 +129,13 @@ export default function ScoreHistory({ symbol, tf }) {
       {err && !data && <p style={{ fontSize: 13, color: "var(--down)" }}>{err}</p>}
       {data && !data.recorded && (
         <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>
-          Chưa ghi điểm cho {symbol}. Điểm được ghi mỗi phút cho các cặp coin có trên biểu đồ phía trên.
+          {tr(`Chưa ghi điểm cho ${symbol}. Điểm được ghi mỗi phút cho các cặp coin có trên biểu đồ phía trên.`,
+            `No scores recorded for ${symbol}. Scores are recorded every minute for the coin pairs on the chart above.`)}
         </p>
       )}
       {data && data.recorded && !has && (
         <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>
-          Chưa có dữ liệu trong khoảng này. Điểm được ghi mỗi phút; quay lại sau ít phút.
+          {tr("Chưa có dữ liệu trong khoảng này. Điểm được ghi mỗi phút; quay lại sau ít phút.", "No data in this range yet. Scores are recorded every minute; check back in a few minutes.")}
         </p>
       )}
 
@@ -140,7 +143,7 @@ export default function ScoreHistory({ symbol, tf }) {
         <div ref={wrap} style={{ position: "relative", minWidth: 0, overflow: "hidden" }}
           onPointerMove={e => setActive(nearest(e.clientX))} onPointerLeave={() => setActive(null)}>
           <svg width={width} height={H} role="img" tabIndex={0} onKeyDown={onKey} onBlur={() => setActive(null)}
-            aria-label={`Điểm của ${symbol} theo thời gian, ${shown.length} khung. Dùng phím mũi tên để đọc từng mốc.`}
+            aria-label={tr(`Điểm của ${symbol} theo thời gian, ${shown.length} khung. Dùng phím mũi tên để đọc từng mốc.`, `Score of ${symbol} over time, ${shown.length} timeframes. Use the arrow keys to read each point.`)}
             style={{ display: "block", outline: "none" }}>
             {TICKS.map(v => (
               <g key={v}>
@@ -169,14 +172,14 @@ export default function ScoreHistory({ symbol, tf }) {
           {active != null && (
             <div role="status" style={{ position: "absolute", top: 4, left: tipLeft, width: 170, pointerEvents: "none", background: "var(--bg)",
               border: "1px solid var(--border-hover)", borderRadius: 8, padding: "8px 10px", fontSize: 12, zIndex: 1 }}>
-              <div style={{ color: "var(--text-muted)", marginBottom: 4 }}>{fmtFull(t[active])}</div>
+              <div style={{ color: "var(--text-muted)", marginBottom: 4 }}>{fmtFull(t[active], lang)}</div>
               {tip.length ? tip.map(({ s, v }) => (
                 <div key={s.tf} style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
                   <i style={{ width: 10, height: 2, background: s.color, display: "inline-block" }} />
                   <span style={{ color: "var(--text-muted)", fontFamily: "var(--font-mono)", width: 30, fontWeight: s.tf === tf ? 800 : 400 }}>{s.name}</span>
                   <b style={{ fontFamily: "var(--font-mono)", color: "var(--text)", marginLeft: "auto" }}>{fmtScore(v)}</b>
                 </div>
-              )) : <div style={{ color: "var(--text-muted)" }}>Không có dữ liệu</div>}
+              )) : <div style={{ color: "var(--text-muted)" }}>{tr("Không có dữ liệu", "No data")}</div>}
             </div>
           )}
         </div>
@@ -184,10 +187,10 @@ export default function ScoreHistory({ symbol, tf }) {
 
       {has && (
         <table style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
-          <caption>Điểm gần nhất theo khung của {symbol}</caption>
-          <thead><tr><th>Khung</th><th>Điểm</th><th>Lúc</th></tr></thead>
+          <caption>{tr(`Điểm gần nhất theo khung của ${symbol}`, `Latest score per timeframe of ${symbol}`)}</caption>
+          <thead><tr><th>{tr("Khung", "Timeframe")}</th><th>{tr("Điểm", "Score")}</th><th>{tr("Lúc", "Time")}</th></tr></thead>
           <tbody>
-            {SERIES.map(s => { const i = lastIdx(s); return i < 0 ? null : <tr key={s.tf}><td>{s.name}</td><td>{fmtScore(data.series[s.tf][i])}</td><td>{fmtFull(t[i])}</td></tr>; })}
+            {SERIES.map(s => { const i = lastIdx(s); return i < 0 ? null : <tr key={s.tf}><td>{s.name}</td><td>{fmtScore(data.series[s.tf][i])}</td><td>{fmtFull(t[i], lang)}</td></tr>; })}
           </tbody>
         </table>
       )}

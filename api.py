@@ -14,7 +14,9 @@ from ai import ai_chat
 from auth import create_token, verify_admin, check_password, hash_password
 from analysis.bottoms import HORIZONS
 from analysis.binance import SymbolNotFound, UpstreamError
-from analysis.config import CRITERIA_META, THRESHOLD_LABELS, TIMEFRAMES, Thresholds, Weights
+from analysis.config import CRITERIA_TEXT, THRESHOLD_TEXT, TIMEFRAMES, Thresholds, Weights
+from analysis import i18n
+from analysis.i18n import tx
 from analysis.service import analyze
 from backtest.store import GROUPS, group_of
 
@@ -36,6 +38,8 @@ class AnalyzeRequest(BaseModel):
     thresholds: Thresholds = Field(default_factory=Thresholds)
     # None = the backtest-driven defaults of the timeframe's group (short 5m-1h / long 4h-1d).
     weights: Optional[Weights] = None
+    # Language of the returned texts (the main page's VN/EN switch). Admin never sends it.
+    lang: Literal["vi", "en"] = "vi"
 
 # Per-IP request budget for the public endpoints that call Binance (in-memory, resets on
 # restart). Each analysis is up to 5 Binance requests; this keeps one visitor from
@@ -51,11 +55,13 @@ def _check_analysis_rate(ip: str):
             _analysis_hits.pop(k, None)
     hits = [t for t in _analysis_hits.get(ip, []) if t > now - _ANALYSIS_WINDOW]
     if len(hits) >= _ANALYSIS_LIMIT:
-        raise HTTPException(status_code=429, detail="Bạn phân tích quá nhanh. Đợi một phút rồi thử lại.")
+        raise HTTPException(status_code=429, detail=tx("Bạn phân tích quá nhanh. Đợi một phút rồi thử lại.",
+                                                       "Too many analyses. Wait a minute and try again."))
     hits.append(now)
     _analysis_hits[ip] = hits
 
 async def _run_analysis(request: Request, body: AnalyzeRequest) -> dict:
+    i18n.use(body.lang)
     if body.weights is not None:
         weights, info = body.weights, {"source": "custom"}
     else:
@@ -70,9 +76,11 @@ async def _run_analysis(request: Request, body: AnalyzeRequest) -> dict:
         d["weights_info"] = info
         return d
     except SymbolNotFound as e:
-        raise HTTPException(404, f"Không tìm thấy cặp {e} trên Binance. Kiểm tra lại mã coin.") from e
+        raise HTTPException(404, tx(f"Không tìm thấy cặp {e} trên Binance. Kiểm tra lại mã coin.",
+                                    f"Pair {e} not found on Binance. Check the coin symbol.")) from e
     except UpstreamError as e:
-        raise HTTPException(502, "Không kết nối được Binance. Thử lại sau ít phút.") from e
+        raise HTTPException(502, tx("Không kết nối được Binance. Thử lại sau ít phút.",
+                                    "Could not reach Binance. Try again in a few minutes.")) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
 
@@ -84,15 +92,16 @@ def _bottoms_config(b: dict) -> dict:
 
 
 @router.get("/api/crypto-analysis/analysis/config")
-async def analysis_config():
+async def analysis_config(lang: Literal["vi", "en"] = "vi"):
+    i18n.use(lang)
     return {
         "timeframes": TIMEFRAMES,
         "thresholds": Thresholds().model_dump(),
-        "threshold_labels": THRESHOLD_LABELS,
+        "threshold_labels": i18n.pick(THRESHOLD_TEXT),
         "weights": Weights().model_dump(),
         "weight_sets": {g: v["weights"] for g, v in (await get_active_weights()).items()},
         "weight_groups": GROUPS,
-        "criteria": CRITERIA_META,
+        "criteria": i18n.pick(CRITERIA_TEXT),
         "bottoms": _bottoms_config(await get_bottom_rates()),
     }
 
@@ -110,6 +119,7 @@ class ChatRequest(BaseModel):
     # The analysis on screen. The server recomputes it (cached 15s) rather than trusting
     # numbers sent by the browser.
     analysis: Optional[AnalyzeRequest] = None
+    lang: Literal["vi", "en"] = "vi"     # page language (error reply; the AI follows the user's language)
 
 SYSTEM_PROMPT = (
     "You are the AI assistant for 'Crypto Analysis', a site that scores a coin's trend from "
@@ -167,6 +177,7 @@ def _analysis_context(a: dict) -> str:
 
 @router.post("/api/crypto-analysis/chat")
 async def chat(req: ChatRequest, request: Request):
+    i18n.use(req.lang)
     system = SYSTEM_PROMPT
     if req.analysis:
         try:
@@ -185,7 +196,9 @@ async def chat(req: ChatRequest, request: Request):
         return {"reply": reply, "provider": provider}
     except Exception as e:
         print(f"[chat] error: {e}")
-        return {"reply": "Xin lỗi, trợ lý AI đang tạm thời không phản hồi. Bạn thử lại sau nhé.", "provider": None}
+        return {"reply": tx("Xin lỗi, trợ lý AI đang tạm thời không phản hồi. Bạn thử lại sau nhé.",
+                            "Sorry, the AI assistant is not responding right now. Please try again later."),
+                "provider": None}
 
 
 # ── Public: chart coins ─────────────────────────────────────────────────────────

@@ -24,17 +24,18 @@ from __future__ import annotations
 import numpy as np
 
 from . import indicators as ind
+from .i18n import tx
 
 PIVOT_W = 3
-SIGNS = [
-    ("rsi", "RSI quá bán (≤ 30)"),
-    ("divergence", "Phân kỳ tăng RSI"),
-    ("macd", "MACD âm nhưng đang hồi"),
-    ("capitulation", "Nến bán tháo (volume ≥ 2×)"),
+SIGNS = [   # (id, Vietnamese, English)
+    ("rsi", "RSI quá bán (≤ 30)", "RSI oversold (≤ 30)"),
+    ("divergence", "Phân kỳ tăng RSI", "Bullish RSI divergence"),
+    ("macd", "MACD âm nhưng đang hồi", "MACD negative but recovering"),
+    ("capitulation", "Nến bán tháo (volume ≥ 2×)", "Capitulation candle (volume ≥ 2×)"),
 ]
 HORIZONS = {
-    "short": {"tf": "4h", "recent": 6, "span": 42, "days": 7, "name": "Đáy ngắn hạn"},
-    "mid": {"tf": "1d", "recent": 7, "span": 60, "days": 60, "name": "Đáy trung hạn"},
+    "short": {"tf": "4h", "recent": 6, "span": 42, "days": 7, "name": "Đáy ngắn hạn", "name_en": "Short-term low"},
+    "mid": {"tf": "1d", "recent": 7, "span": 60, "days": 60, "name": "Đáy trung hạn", "name_en": "Mid-term low"},
 }
 # Filled from backtest/bottoms.py (Nov 2026, 13 coins). RATES[h][k]: k = 0, 1, 2, 3+ signs; N = samples.
 RATES = {"short": [0.191, 0.285, 0.305, 0.369], "mid": [0.22, 0.298, 0.338, 0.519]}
@@ -115,12 +116,12 @@ def horizon_view(c, key: str, table: dict | None = None) -> dict | None:
     is_low = at_low(c.low, i, recent, span)
     k = min(int(S.sum()), 3)
     return {
-        "key": key, "name": cfg["name"], "tf": cfg["tf"], "days": cfg["days"],
+        "key": key, "name": tx(cfg["name"], cfg["name_en"]), "tf": cfg["tf"], "days": cfg["days"],
         "at_low": is_low,
         "low": low, "span_low": span_low,
         "above_low_pct": float((price / span_low - 1) * 100),
         "broken": bool(c.low[-1] < low),                  # the live candle already went lower
-        "signs": [{"id": sid, "name": name, "ok": bool(S[j])} for j, (sid, name) in enumerate(SIGNS)],
+        "signs": [{"id": sid, "name": tx(vi, en), "ok": bool(S[j])} for j, (sid, vi, en) in enumerate(SIGNS)],
         "count": int(S.sum()),
         "rate": float(t["rates"][k]) if is_low else None,
         "samples": int(t["samples"][k]),
@@ -143,17 +144,23 @@ def cycle_view(w) -> dict | None:
     rsi_min = float(np.nanmin(r[lb]))
     dd = price / ath - 1
     conds = [
-        {"id": "drawdown", "name": f"Giảm ≥ {CYCLE_DRAWDOWN:.0%} từ đỉnh", "ok": dd <= -CYCLE_DRAWDOWN,
-         "detail": f"Đang {dd * 100:.0f}% so với đỉnh {ath:.6g}"},
-        {"id": "rsi", "name": "RSI tuần ≤ 30", "ok": rsi_min <= 30,
-         "detail": f"Thấp nhất {CYCLE_LOOKBACK} tuần: {rsi_min:.0f}"},
-        {"id": "ma200", "name": "Giá dưới MA200 tuần", "ok": None if ma200 is None else price < ma200,
-         "detail": "Chưa đủ 200 tuần dữ liệu" if ma200 is None else f"MA200 tuần: {ma200:.6g}"},
-        {"id": "capitulation", "name": "Tuần bán tháo (volume ≥ 2×)", "ok": bool(cap[lb].any()),
-         "detail": f"Trong {CYCLE_LOOKBACK} tuần gần nhất"},
-        {"id": "macd", "name": "MACD tuần âm nhưng đang hồi", "ok": bool(dif[i] < 0 and hist[i] > hist[i - 1]),
-         "detail": "Lực bán tuần đang yếu dần" if dif[i] < 0 and hist[i] > hist[i - 1] else
-                   ("MACD tuần dương" if dif[i] >= 0 else "Histogram tuần còn giảm")},
+        {"id": "drawdown", "name": tx(f"Giảm ≥ {CYCLE_DRAWDOWN:.0%} từ đỉnh", f"Down ≥ {CYCLE_DRAWDOWN:.0%} from the high"),
+         "ok": dd <= -CYCLE_DRAWDOWN,
+         "detail": tx(f"Đang {dd * 100:.0f}% so với đỉnh {ath:.6g}", f"Now {dd * 100:.0f}% vs the high {ath:.6g}")},
+        {"id": "rsi", "name": tx("RSI tuần ≤ 30", "Weekly RSI ≤ 30"), "ok": rsi_min <= 30,
+         "detail": tx(f"Thấp nhất {CYCLE_LOOKBACK} tuần: {rsi_min:.0f}", f"Lowest in {CYCLE_LOOKBACK} weeks: {rsi_min:.0f}")},
+        {"id": "ma200", "name": tx("Giá dưới MA200 tuần", "Price under the weekly MA200"),
+         "ok": None if ma200 is None else price < ma200,
+         "detail": tx("Chưa đủ 200 tuần dữ liệu", "Fewer than 200 weeks of data") if ma200 is None
+                   else f"{tx('MA200 tuần', 'Weekly MA200')}: {ma200:.6g}"},
+        {"id": "capitulation", "name": tx("Tuần bán tháo (volume ≥ 2×)", "Capitulation week (volume ≥ 2×)"),
+         "ok": bool(cap[lb].any()),
+         "detail": tx(f"Trong {CYCLE_LOOKBACK} tuần gần nhất", f"In the last {CYCLE_LOOKBACK} weeks")},
+        {"id": "macd", "name": tx("MACD tuần âm nhưng đang hồi", "Weekly MACD negative but recovering"),
+         "ok": bool(dif[i] < 0 and hist[i] > hist[i - 1]),
+         "detail": tx("Lực bán tuần đang yếu dần", "Weekly selling is fading") if dif[i] < 0 and hist[i] > hist[i - 1] else
+                   (tx("MACD tuần dương", "Weekly MACD positive") if dif[i] >= 0
+                    else tx("Histogram tuần còn giảm", "Weekly histogram still falling"))},
     ]
     for x in conds:
         if x["ok"] is not None:

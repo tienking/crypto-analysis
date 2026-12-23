@@ -10,6 +10,7 @@ from .binance import BinanceClient
 from .config import BTC_SYMBOL, CHART_CANDLES, HIGHER_TF, LIQ_PERIOD, QUOTE, Thresholds, Weights
 from .bottoms import HORIZONS, cycle_view, horizon_view
 from .criteria import Candles, Context, score
+from .i18n import tx
 from .liquidation import liquidation_map, pull
 
 
@@ -22,7 +23,7 @@ def normalize_symbol(raw: str) -> str:
     if s.endswith(QUOTE):
         s = s[: -len(QUOTE)]
     if len(s) < 2:
-        raise ValueError("Mã coin cần ít nhất 2 ký tự.")
+        raise ValueError(tx("Mã coin cần ít nhất 2 ký tự.", "A coin symbol needs at least 2 characters."))
     return s + QUOTE
 
 
@@ -78,7 +79,8 @@ async def analyze(client: BinanceClient, raw_symbol: str, tf: str,
 
     rows, source = await client.klines(symbol, tf, limit)   # raises SymbolNotFound early
     if len(rows) < 60:
-        raise ValueError(f"{symbol} có quá ít nến ở khung {tf} để tính chỉ báo.")
+        raise ValueError(tx(f"{symbol} có quá ít nến ở khung {tf} để tính chỉ báo.",
+                            f"{symbol} has too few {tf} candles to compute the indicators."))
 
     async def safe(coro):
         try:
@@ -118,9 +120,11 @@ async def analyze(client: BinanceClient, raw_symbol: str, tf: str,
     result = score(ctx, weights)
     bottoms = _bottoms(dict(zip(HORIZONS, bt)), wk, bottom_table) if with_bottoms else None
     if tf in SHORT_TF_NO_EDGE:
-        result["warnings"].append(
+        result["warnings"].append(tx(
             f"Khung {tf}: backtest trên 13 coin lớn cho thấy các tiêu chí không dự báo được giá vài nến tới. "
-            "Xem điểm như mô tả xu hướng hiện tại, không phải dự báo.")
+            "Xem điểm như mô tả xu hướng hiện tại, không phải dự báo.",
+            f"{tf} timeframe: a backtest on 13 large coins found the criteria do not predict the next few candles. "
+            "Read the score as a description of the current trend, not a forecast."))
 
     n = min(CHART_CANDLES, len(candles))
     sl = slice(-n, None)

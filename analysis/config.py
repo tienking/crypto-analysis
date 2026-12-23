@@ -56,32 +56,35 @@ class Weights(BaseModel):
     liquidation: float = Field(5, ge=0)
 
 
-CRITERIA_META = {
-    "htf": "Đồng thuận khung lớn",
-    "trend": "Xu hướng EMA",
-    "structure": "Cấu trúc giá",
-    "momentum": "Động lượng (RSI + MACD)",
-    "volume": "Volume xác nhận",
-    "derivatives": "Phái sinh (OI + Funding)",
-    "btc": "Bối cảnh BTC",
-    "liquidation": "Vùng thanh lý (ước tính)",
+# Labels as (Vietnamese, English); the main page has a VN/EN switch, Admin stays Vietnamese.
+CRITERIA_TEXT = {
+    "htf": ("Đồng thuận khung lớn", "Higher-timeframe agreement"),
+    "trend": ("Xu hướng EMA", "EMA trend"),
+    "structure": ("Cấu trúc giá", "Price structure"),
+    "momentum": ("Động lượng (RSI + MACD)", "Momentum (RSI + MACD)"),
+    "volume": ("Volume xác nhận", "Volume confirmation"),
+    "derivatives": ("Phái sinh (OI + Funding)", "Derivatives (OI + Funding)"),
+    "btc": ("Bối cảnh BTC", "BTC context"),
+    "liquidation": ("Vùng thanh lý (ước tính)", "Liquidation zones (estimated)"),
 }
+CRITERIA_META = {k: v[0] for k, v in CRITERIA_TEXT.items()}   # Vietnamese (Admin, default)
 
-THRESHOLD_LABELS = {
-    "ema_fast": "EMA nhanh (kỳ)",
-    "ema_slow": "EMA chậm (kỳ)",
-    "rsi_mid": "RSI ranh giới tăng/giảm",
-    "rsi_overbought": "RSI quá mua",
-    "rsi_oversold": "RSI quá bán",
-    "vol_lookback": "Số nến xét volume / OI",
-    "vol_ratio": "Tỉ lệ volume áp đảo (×)",
-    "oi_change_pct": "OI thay đổi tối thiểu (%)",
-    "funding_ok_max": "Funding lành mạnh tối đa (%)",
-    "funding_hot": "Funding quá nóng (%)",
-    "pivot_window": "Cửa sổ pivot (nến mỗi bên)",
-    "adx_trend_min": "ADX tối thiểu để có xu hướng",
-    "score_strong": "Điểm 'mạnh' từ",
-    "score_lean": "Điểm 'nghiêng' từ",
-    "liq_range_pct": "Phạm vi xét vùng thanh lý (±%)",
-    "liq_imbalance": "Chênh lệch lực hút tối thiểu (0–1)",
+THRESHOLD_TEXT = {
+    "ema_fast": ("EMA nhanh (kỳ)", "Fast EMA (periods)"),
+    "ema_slow": ("EMA chậm (kỳ)", "Slow EMA (periods)"),
+    "rsi_mid": ("RSI ranh giới tăng/giảm", "RSI bull/bear line"),
+    "rsi_overbought": ("RSI quá mua", "RSI overbought"),
+    "rsi_oversold": ("RSI quá bán", "RSI oversold"),
+    "vol_lookback": ("Số nến xét volume / OI", "Candles for volume / OI"),
+    "vol_ratio": ("Tỉ lệ volume áp đảo (×)", "Dominant volume ratio (×)"),
+    "oi_change_pct": ("OI thay đổi tối thiểu (%)", "Minimum OI change (%)"),
+    "funding_ok_max": ("Funding lành mạnh tối đa (%)", "Max healthy funding (%)"),
+    "funding_hot": ("Funding quá nóng (%)", "Overheated funding (%)"),
+    "pivot_window": ("Cửa sổ pivot (nến mỗi bên)", "Pivot window (candles each side)"),
+    "adx_trend_min": ("ADX tối thiểu để có xu hướng", "Minimum ADX for a trend"),
+    "score_strong": ("Điểm 'mạnh' từ", "'Strong' score from"),
+    "score_lean": ("Điểm 'nghiêng' từ", "'Leaning' score from"),
+    "liq_range_pct": ("Phạm vi xét vùng thanh lý (±%)", "Liquidation zone range (±%)"),
+    "liq_imbalance": ("Chênh lệch lực hút tối thiểu (0–1)", "Minimum pull imbalance (0–1)"),
 }
+THRESHOLD_LABELS = {k: v[0] for k, v in THRESHOLD_TEXT.items()}

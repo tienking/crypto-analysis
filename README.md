@@ -3,7 +3,8 @@
 A coin trend scorer. A TradingView market chart sits on top; below it, any coin is scored
 from **−100 to +100** with **8 weighted technical criteria** on live Binance data, with a
 verdict, the indicators behind it, and an AI assistant that explains the analysis on screen.
-The analysis UI and the Admin page are in Vietnamese.
+The main page and its guide switch between Vietnamese (default) and English with the **VN / EN**
+button in the header; the Admin page is always Vietnamese.
 
 🔗 **Live:** [tienmai.space/projects/crypto-analysis](https://tienmai.space/projects/crypto-analysis)
 (formerly **crypto-news**, an RSS news site; the old `/projects/crypto-news/` links redirect here)
@@ -14,7 +15,14 @@ The analysis UI and the Admin page are in Vietnamese.
 
 1. **Market chart** — a TradingView candle chart (1H) for the coin pairs set in Admin.
    The same pairs appear as quick-pick chips under the analysis coin input.
-   The header's **Hướng dẫn** button opens a full-screen beginner guide (Vietnamese): the
+   The header's **VN / EN** button switches the whole main page, the guide and the chatbot UI
+   between Vietnamese (default) and English; the choice is remembered in the browser
+   (`localStorage` `ca-lang`). Both versions are written in the code, side by side
+   (`t("…", "…")` in React, `tx("…", "…")` in `analysis/`), nothing is translated at runtime:
+   every analysis, config and chat request sends `lang`, and the server returns its texts
+   (verdict, criteria, warnings, bottom signs, errors) in that language. The numbers never
+   change with the language. Admin and the per-minute score recorder always use Vietnamese.
+   The header's **Hướng dẫn / Guide** button opens a full-screen beginner guide: the
    indicators (EMA, MA, RSI, MACD, ADX, volume, pivots, open interest, funding: description,
    formula as computed in `analysis/indicators.py`, how to read it), each of the 8 criteria
    (description, exact rules, and an **illustrated example** with a chart, how to read it and
@@ -239,7 +247,8 @@ crypto-analysis/
 ├── api.py                   # Routes (/api/crypto-analysis/*), analysis rate limit, chat context
 ├── analysis/                # Coin scoring (ported from the standalone coin-analysis app)
 │   ├── binance.py           # Binance client: host fallback, TTL cache, SymbolNotFound / UpstreamError
-│   ├── config.py            # Thresholds, Weights (pydantic, bounded), Vietnamese labels, HIGHER_TF
+│   ├── config.py            # Thresholds, Weights (pydantic, bounded), VI/EN labels, HIGHER_TF
+│   ├── i18n.py              # Per-request language (contextvar): use(lang), tx(vi, en)
 │   ├── indicators.py        # Pure numpy: ema, rsi, macd, adx, pivots
 │   ├── criteria.py          # Candles, Context, the 8 crit_* functions, score(), verdict
 │   ├── liquidation.py       # Pure numpy liquidation-map model + pull()
@@ -277,7 +286,7 @@ crypto-analysis/
     ├── vite.config.js       # base "/projects/crypto-analysis/", proxy → 8003
     └── src/
         ├── main.jsx            # Routes to AdminApp if path ends with /admin, else App
-        ├── App.jsx             # Header (Hướng dẫn + Admin), chart, analysis, chat, guide
+        ├── App.jsx             # Header (VN/EN, Hướng dẫn + Admin), language context, chart, analysis, chat, guide
         ├── AdminApp.jsx        # Login + AI settings + backtest weights + coin pairs + password
         ├── index.css           # Dark theme, fonts, up/down/warn colours
         ├── components/
@@ -289,7 +298,9 @@ crypto-analysis/
         │   ├── GuideFigures.jsx # One illustrated example per criterion (SVG at measured width)
         │   ├── guideData.js     # Example series + JS ports of EMA/RSI/MACD and the criteria rules
         │   └── ChatPopup.jsx    # AI assistant (bottom-right)
-        └── lib/api.js           # API client
+        └── lib/
+            ├── api.js           # API client (sends `lang`)
+            └── i18n.js          # VN/EN: LangContext, useT() → t(vi, en), saved choice
 ```
 
 ---
@@ -299,11 +310,11 @@ crypto-analysis/
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/crypto-analysis/health` | Health check |
-| GET | `/api/crypto-analysis/analysis/config` | Default thresholds and weights, active `weight_sets` per group, `weight_groups`, Vietnamese labels, `bottoms` (horizons, active measured rates, samples, base rates, `updated_at`, `source`) |
-| POST | `/api/crypto-analysis/analysis` | `{symbol, timeframe, thresholds?, weights?}` (no `weights` = the active backtest set of the timeframe's group; `weights_info` says which) → score, verdict, criteria, indicators, 120 candles + EMAs, `liquidation` (bins, biggest cluster per side, pull share; null without futures), `bottoms` (`short`, `mid`: at a low?, signs, measured rate; `cycle`: weekly checklist). 404 unknown pair, 502 Binance down, 422 bad input or too few candles, 429 over 30 requests/min per IP |
+| GET | `/api/crypto-analysis/analysis/config` | Default thresholds and weights, active `weight_sets` per group, `weight_groups`, criteria + threshold labels (`?lang=vi|en`, default vi), `bottoms` (horizons, active measured rates, samples, base rates, `updated_at`, `source`) |
+| POST | `/api/crypto-analysis/analysis` | `{symbol, timeframe, thresholds?, weights?, lang?}` (`lang` `vi`/`en`, default `vi`: language of the texts and errors) (no `weights` = the active backtest set of the timeframe's group; `weights_info` says which) → score, verdict, criteria, indicators, 120 candles + EMAs, `liquidation` (bins, biggest cluster per side, pull share; null without futures), `bottoms` (`short`, `mid`: at a low?, signs, measured rate; `cycle`: weekly checklist). 404 unknown pair, 502 Binance down, 422 bad input or too few candles, 429 over 30 requests/min per IP |
 | GET | `/api/crypto-analysis/coins` | Chart coin pairs (public) |
 | GET | `/api/crypto-analysis/scores?symbol=BTC&range=24h` | Score history: `{t, series: {tf: [score|null]}, step, recorded}`; range `6h`/`24h`/`7d`/`30d`/`90d` (30 s cache) |
-| POST | `/api/crypto-analysis/chat` | `{message, history, analysis?}` → `{reply, provider}`; `analysis` is rerun on the server as context |
+| POST | `/api/crypto-analysis/chat` | `{message, history, analysis?, lang?}` → `{reply, provider}`; `analysis` is rerun on the server as context |
 | POST | `/api/crypto-analysis/admin/login` | Admin login → JWT (5 failed attempts per IP → 429, locked 5 min) |
 | GET/PUT | `/api/crypto-analysis/admin/coins` | Read / save chart coin pairs |
 | GET/PUT | `/api/crypto-analysis/admin/ai-settings` | Read / save provider + per-provider model |
